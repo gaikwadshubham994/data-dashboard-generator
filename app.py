@@ -11,6 +11,7 @@ from src.cleaning import (
     drop_rows_with_missing,
     fill_missing,
 )
+from src.dashboard import suggest_charts
 from src.filters import apply_filters
 from src.charts import AGGREGATIONS, CHART_TYPES, build_chart
 from src.loader import DataLoadError, load_data
@@ -125,8 +126,41 @@ with st.sidebar:
         disabled=filtered_df.empty,
     )
 
-tab_overview, tab_cleaning, tab_charts = st.tabs(["📋 Overview", "🧹 Cleaning", "📊 Charts"])
+tab_dashboard, tab_overview, tab_cleaning, tab_charts = st.tabs(
+    ["🚀 Dashboard", "📋 Overview", "🧹 Cleaning", "📊 Charts"]
+)
 
+# ---------------------------------------------------------------- Dashboard
+with tab_dashboard:
+    st.subheader("Auto dashboard")
+    if filtered_df.empty:
+        st.warning("No rows match the current filters.")
+    else:
+        if len(filtered_df) < len(df):
+            st.caption(f"Using {len(filtered_df):,} of {len(df):,} rows (filters applied)")
+
+        suggestions = suggest_charts(filtered_df)
+        if not suggestions:
+            st.info("Couldn't find columns to chart automatically. Try the Charts tab to build your own.")
+        else:
+            left, right = st.columns(2)
+            for i, s in enumerate(suggestions):
+                target = left if i % 2 == 0 else right
+                try:
+                    fig = build_chart(
+                        filtered_df,
+                        s["chart_type"],
+                        x=s["x"],
+                        y=s["y"],
+                        color=s["color"],
+                        agg=s["agg"],
+                        title=s["title"],
+                    )
+                except ValueError as e:
+                    target.warning(str(e))
+                else:
+                    target.plotly_chart(fig, key=f"auto_chart_{i}")
+                    
 # ---------------------------------------------------------------- Overview
 with tab_overview:
     if st.session_state.log:
