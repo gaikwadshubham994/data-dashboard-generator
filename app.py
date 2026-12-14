@@ -1,6 +1,7 @@
 import io
 
 import streamlit as st
+import pandas as pd
 
 from src.analysis import basic_kpis, get_column_types, missing_report, numeric_summary
 from src.cleaning import (
@@ -10,6 +11,7 @@ from src.cleaning import (
     drop_rows_with_missing,
     fill_missing,
 )
+from src.filters import apply_filters
 from src.charts import AGGREGATIONS, CHART_TYPES, build_chart
 from src.loader import DataLoadError, load_data
 
@@ -57,6 +59,71 @@ df = st.session_state.df
 col_types = get_column_types(df)
 
 st.success("✅ File uploaded successfully!")
+
+
+# ---------------------------------------------------------------- Sidebar filters
+numeric_filters, date_filters, category_filters = {}, {}, {}
+
+with st.sidebar:
+    st.header("🔎 Filters")
+    st.caption("Filters apply to the Charts tab and the download below.")
+
+    if col_types["numeric"]:
+        with st.expander("Numeric ranges"):
+            for col in col_types["numeric"]:
+                series = df[col].dropna()
+                if series.empty:
+                    continue
+                if pd.api.types.is_integer_dtype(df[col]):
+                    lo, hi = int(series.min()), int(series.max())
+                else:
+                    lo, hi = float(series.min()), float(series.max())
+                if lo == hi:
+                    continue
+                picked = st.slider(col, lo, hi, (lo, hi))
+                if picked != (lo, hi):
+                    numeric_filters[col] = picked
+
+    if col_types["datetime"]:
+        with st.expander("Date ranges"):
+            for col in col_types["datetime"]:
+                parsed = pd.to_datetime(df[col], errors="coerce").dropna()
+                if parsed.empty:
+                    continue
+                d_min, d_max = parsed.min().date(), parsed.max().date()
+                if d_min == d_max:
+                    continue
+                picked = st.date_input(col, value=(d_min, d_max), min_value=d_min, max_value=d_max)
+                if len(picked) == 2 and tuple(picked) != (d_min, d_max):
+                    date_filters[col] = tuple(picked)
+
+    if col_types["categorical"]:
+        with st.expander("Categories"):
+            for col in col_types["categorical"]:
+                options = sorted(df[col].dropna().unique(), key=str)
+                if not options or len(options) > 50:
+                    continue  # skip empty columns and ID-like columns
+                picked = st.multiselect(col, options)
+                if picked:
+                    category_filters[col] = picked
+
+    try:
+        filtered_df = apply_filters(
+            df, numeric=numeric_filters, dates=date_filters, categories=category_filters
+        )
+    except ValueError as e:
+        st.error(str(e))
+        filtered_df = df
+
+    st.divider()
+    st.write(f"Showing **{len(filtered_df):,}** of **{len(df):,}** rows")
+    st.download_button(
+        "⬇️ Download filtered data (CSV)",
+        data=filtered_df.to_csv(index=False).encode("utf-8"),
+        file_name="filtered_data.csv",
+        mime="text/csv",
+        disabled=filtered_df.empty,
+    )
 
 tab_overview, tab_cleaning, tab_charts = st.tabs(["📋 Overview", "🧹 Cleaning", "📊 Charts"])
 
@@ -223,9 +290,16 @@ with tab_charts:
 
     title = st.text_input("Chart title (optional)", key="chart_title")
 
-    try:
-        fig = build_chart(df, chart_type, x=x, y=y, color=color, agg=agg, title=title or None)
-    except ValueError as e:
-        st.warning(str(e))
+    if filtered_df.empty:
+        st.warning("No rows match the current filters.")
     else:
-        st.plotly_chart(fig)
+
+        if len(filtered_df) < len(df):
+            st.caption(f"Using {len(filtered_df):,} of {len(df):,} rows (filters applied)")
+        try:
+            fig = build_chart(filtered_df, chart_type, x=x, y=y, color=color, agg=agg, title=title or None)
+        except ValueError as e:
+            st.warning(str(e))
+        else:
+            st.plotly_chart(fig)
+
