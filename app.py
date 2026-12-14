@@ -3,6 +3,13 @@ import io
 import streamlit as st
 
 from src.analysis import basic_kpis, get_column_types, missing_report, numeric_summary
+from src.cleaning import (
+    convert_type,
+    drop_columns,
+    drop_duplicate_rows,
+    drop_rows_with_missing,
+    fill_missing,
+)
 from src.loader import DataLoadError, load_data
 
 st.set_page_config(page_title="Data Dashboard Generator", page_icon="📊", layout="wide")
@@ -18,6 +25,13 @@ def cached_load(file_bytes: bytes, filename: str):
     return load_data(buffer, filename)
 
 
+def apply_change(new_df, message):
+    """Save the cleaned data, log what was done, and refresh the page."""
+    st.session_state.df = new_df
+    st.session_state.log.append(message)
+    st.rerun()
+
+
 uploaded_file = st.file_uploader("Upload a CSV or Excel file", type=["csv", "xlsx"])
 
 if uploaded_file is None:
@@ -25,18 +39,31 @@ if uploaded_file is None:
     st.stop()
 
 try:
-    df = cached_load(uploaded_file.getvalue(), uploaded_file.name)
+    loaded_df = cached_load(uploaded_file.getvalue(), uploaded_file.name)
 except DataLoadError as e:
     st.error(f"❌ {e}")
     st.stop()
 
-st.success("✅ File uploaded successfully!")
+# Keep the working (cleaned) data in session_state so cleaning survives reruns
+file_key = f"{uploaded_file.name}-{uploaded_file.size}"
+if st.session_state.get("file_key") != file_key:
+    st.session_state.file_key = file_key
+    st.session_state.original_df = loaded_df
+    st.session_state.df = loaded_df
+    st.session_state.log = []
 
+df = st.session_state.df
 col_types = get_column_types(df)
 
-(tab_overview,) = st.tabs(["📋 Overview"])
+st.success("✅ File uploaded successfully!")
 
+tab_overview, tab_cleaning = st.tabs(["📋 Overview", "🧹 Cleaning"])
+
+# ---------------------------------------------------------------- Overview
 with tab_overview:
+    if st.session_state.log:
+        st.caption(f"Showing cleaned data ({len(st.session_state.log)} change(s) applied)")
+
     kpis = basic_kpis(df)
 
     c1, c2, c3, c4 = st.columns(4)
@@ -73,3 +100,81 @@ with tab_overview:
     if not summary.empty:
         st.subheader("Numeric summary")
         st.dataframe(summary)
+
+# ---------------------------------------------------------------- Cleaning
+with tab_cleaning:
+    # 1. Duplicates
+    st.subheader("Duplicate rows")
+    dup_count = int(df.duplicated().sum())
+    st.write(f"Duplicate rows found: **{dup_count}**")
+    if st.button("Remove duplicate rows", disabled=dup_count == 0):
+        apply_change(drop_duplicate_rows(df), f"Removed {dup_count} duplicate row(s)")
+
+    st.divider()
+
+    # 2. Missing values
+    st.subheader("Missing values")
+    missing_cols = [c for c in df.columns if df[c].isnull().any()]
+    if not missing_cols:
+        st.success("No missing values.")
+    else:
+        fill_col = st.selectbox("Column", missing_cols, key="fill_col")
+        n_missing = int(df[fill_col].isnull().sum())
+        st.caption(f"{n_missing} missing value(s) in '{fill_col}'")
+
+        is_numeric = fill_col in col_types["numeric"]
+        strategies = ["mean", "median", "mode", "constant"] if is_numeric else ["mode", "constant"]
+        strategy = st.selectbox("Fill with", strategies, key="fill_strategy")
+
+        fill_value = None
+        if strategy == "constant":
+            fill_value = st.text_input("Value", key="fill_value")
+
+        b1, b2 = st.columns(2)
+        if b1.button("Fill missing values"):
+            try:
+                new_df = fill_missing(df, fill_col, strategy, fill_value)
+            except ValueError as e:
+                st.error(str(e))
+            else:
+                detail = f"'{fill_value}'" if strategy == "constant" else strategy
+                apply_change(new_df, f"Filled {n_missing} missing value(s) in '{fill_col}' with {detail}")
+
+        if b2.button("Drop rows with missing in this column"):
+            apply_change(
+                drop_rows_with_missing(df, [fill_col]),
+                f"Dropped {n_missing} row(s) with missing '{fill_col}'",
+            )
+
+    st.divider()
+
+    # 3. Change column type
+    st.subheader("Change column type")
+    conv_col = st.selectbox("Column", list(df.columns), key="conv_col")
+    conv_type = st.selectbox("Convert to", ["number", "text", "date"], key="conv_type")
+    st.caption("Values that can't be converted become missing.")
+    if st.button("Convert"):
+        apply_change(convert_type(df, conv_col, conv_type), f"Converted '{conv_col}' to {conv_type}")
+
+    st.divider()
+
+    # 4. Drop columns
+    st.subheader("Drop columns")
+    cols_to_drop = st.multiselect("Columns to remove", list(df.columns), key="drop_cols")
+    if st.button("Drop selected columns", disabled=not cols_to_drop):
+        apply_change(drop_columns(df, cols_to_drop), f"Dropped column(s): {', '.join(cols_to_drop)}")
+
+    st.divider()
+
+    # 5. Change log + reset
+    st.subheader("Changes applied")
+    if st.session_state.log:
+        for i, entry in enumerate(st.session_state.log, start=1):
+            st.write(f"{i}. {entry}")
+    else:
+        st.caption("No changes yet.")
+
+    if st.button("↩️ Reset to original data", disabled=not st.session_state.log):
+        st.session_state.df = st.session_state.original_df
+        st.session_state.log = []
+        st.rerun()
