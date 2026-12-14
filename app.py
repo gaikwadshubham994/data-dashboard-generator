@@ -10,6 +10,7 @@ from src.cleaning import (
     drop_rows_with_missing,
     fill_missing,
 )
+from src.charts import AGGREGATIONS, CHART_TYPES, build_chart
 from src.loader import DataLoadError, load_data
 
 st.set_page_config(page_title="Data Dashboard Generator", page_icon="📊", layout="wide")
@@ -57,7 +58,7 @@ col_types = get_column_types(df)
 
 st.success("✅ File uploaded successfully!")
 
-tab_overview, tab_cleaning = st.tabs(["📋 Overview", "🧹 Cleaning"])
+tab_overview, tab_cleaning, tab_charts = st.tabs(["📋 Overview", "🧹 Cleaning", "📊 Charts"])
 
 # ---------------------------------------------------------------- Overview
 with tab_overview:
@@ -178,3 +179,53 @@ with tab_cleaning:
         st.session_state.df = st.session_state.original_df
         st.session_state.log = []
         st.rerun()
+
+
+# ---------------------------------------------------------------- Charts
+with tab_charts:
+    st.subheader("Chart builder")
+    NONE = "(none)"
+    all_cols = list(df.columns)
+    numeric_cols = col_types["numeric"]
+
+    chart_type = st.selectbox("Chart type", CHART_TYPES, key="chart_type")
+
+    c1, c2, c3 = st.columns(3)
+
+    # X axis (optional only for box plots)
+    if chart_type == "box":
+        x = c1.selectbox("X axis (optional group)", [NONE] + all_cols, key="chart_x_box")
+        x = None if x == NONE else x
+    else:
+        x = c1.selectbox("X axis", all_cols, key="chart_x")
+
+    # Y axis (not used by histograms)
+    y = None
+    if chart_type != "histogram":
+        y_default = all_cols.index(numeric_cols[0]) + 1 if numeric_cols else 0
+        if chart_type in ("scatter", "box"):
+            y_label = "Y axis"
+        else:
+            y_label = "Y axis (none = count rows)"
+        y = c2.selectbox(y_label, [NONE] + all_cols, index=y_default, key="chart_y")
+        y = None if y == NONE else y
+
+    # Aggregation (only for charts that group data)
+    agg = "sum"
+    if chart_type in ("bar", "line", "pie"):
+        agg = c3.selectbox("Aggregation", AGGREGATIONS, key="chart_agg")
+
+    # Colour split (not for pie)
+    color = None
+    if chart_type != "pie":
+        color = st.selectbox("Color by (optional)", [NONE] + col_types["categorical"], key="chart_color")
+        color = None if color == NONE else color
+
+    title = st.text_input("Chart title (optional)", key="chart_title")
+
+    try:
+        fig = build_chart(df, chart_type, x=x, y=y, color=color, agg=agg, title=title or None)
+    except ValueError as e:
+        st.warning(str(e))
+    else:
+        st.plotly_chart(fig)
