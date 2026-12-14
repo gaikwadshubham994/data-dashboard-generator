@@ -1,0 +1,6 @@
+date,region,category,sales,units
+2026-01-05,North,Electronics,1200.50,10
+2026-01-12,South,,450.00,25
+2026-02-03,East,Electronics,,8
+2026-02-03,East,Electronics,,8
+2026-03-07,,Clothing,610.00,30
