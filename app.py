@@ -2,6 +2,7 @@ import io
 
 import streamlit as st
 
+from src.analysis import basic_kpis, get_column_types, missing_report, numeric_summary
 from src.loader import DataLoadError, load_data
 
 st.set_page_config(page_title="Data Dashboard Generator", page_icon="📊", layout="wide")
@@ -30,5 +31,45 @@ except DataLoadError as e:
     st.stop()
 
 st.success("✅ File uploaded successfully!")
-st.caption(f"{df.shape[0]:,} rows × {df.shape[1]} columns")
-st.dataframe(df.head())
+
+col_types = get_column_types(df)
+
+(tab_overview,) = st.tabs(["📋 Overview"])
+
+with tab_overview:
+    kpis = basic_kpis(df)
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Rows", f"{kpis['rows']:,}")
+    c2.metric("Columns", kpis["columns"])
+    c3.metric(
+        "Missing cells",
+        f"{kpis['missing_cells']:,}",
+        delta=f"{kpis['missing_pct']}% of all cells",
+        delta_color="off",
+    )
+    c4.metric("Duplicate rows", f"{kpis['duplicate_rows']:,}")
+
+    st.subheader("Data preview")
+    st.dataframe(df.head(10))
+
+    st.subheader("Column types")
+    t1, t2, t3 = st.columns(3)
+    t1.markdown("**🔢 Numeric**")
+    t1.write(", ".join(col_types["numeric"]) or "None")
+    t2.markdown("**📅 Date / time**")
+    t2.write(", ".join(col_types["datetime"]) or "None")
+    t3.markdown("**🔤 Categorical**")
+    t3.write(", ".join(col_types["categorical"]) or "None")
+
+    st.subheader("Data quality")
+    if kpis["missing_cells"] == 0:
+        st.success("No missing values found.")
+    else:
+        report = missing_report(df)
+        st.dataframe(report[report["missing"] > 0])
+
+    summary = numeric_summary(df)
+    if not summary.empty:
+        st.subheader("Numeric summary")
+        st.dataframe(summary)
