@@ -15,8 +15,10 @@ from src.dashboard import suggest_charts
 from src.filters import apply_filters
 from src.charts import AGGREGATIONS, CHART_TYPES, build_chart
 from src.loader import DataLoadError, load_data
+from src.ui import apply_theme
 
 st.set_page_config(page_title="Data Dashboard Generator", page_icon="📊", layout="wide")
+apply_theme()
 
 st.title("📊 Data Dashboard Generator")
 st.markdown("**Upload your CSV or Excel file and instantly generate interactive dashboards.**")
@@ -160,7 +162,7 @@ with tab_dashboard:
                     target.warning(str(e))
                 else:
                     target.plotly_chart(fig, key=f"auto_chart_{i}")
-                    
+
 # ---------------------------------------------------------------- Overview
 with tab_overview:
     if st.session_state.log:

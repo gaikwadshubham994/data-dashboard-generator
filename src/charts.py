@@ -6,7 +6,7 @@ from pandas.api import types as pdt
 CHART_TYPES = ("bar", "line", "scatter", "histogram", "box", "pie")
 AGGREGATIONS = ("sum", "mean", "count", "min", "max")
 THEME = "plotly_dark"
-
+NEON_COLORS = ["#00ffcc", "#ff66cc", "#ffd166", "#6c9eff", "#b388ff", "#ff6b6b", "#7dff6b"]
 
 def _aggregate(df: pd.DataFrame, x: str, y, color, agg: str):
     """Group by x (and color) and aggregate y. Returns (data, value_column)."""
@@ -64,7 +64,13 @@ def build_chart(df: pd.DataFrame, chart_type: str, x=None, y=None, color=None, a
         data, value = _aggregate(df, x, y, None, agg)
         fig = px.pie(data, names=x, values=value)
 
-    fig.update_layout(template=THEME, title=title or _default_title(chart_type, x, y, agg))
+    fig.update_layout(
+        template=THEME,
+        title=title or _default_title(chart_type, x, y, agg),
+        colorway=NEON_COLORS,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
     return fig
 
 
