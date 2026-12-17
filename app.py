@@ -1,9 +1,10 @@
 import io
 
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
 from src.analysis import basic_kpis, get_column_types, missing_report, numeric_summary
+from src.charts import AGGREGATIONS, CHART_TYPES, build_chart
 from src.cleaning import (
     convert_type,
     drop_columns,
@@ -13,7 +14,6 @@ from src.cleaning import (
 )
 from src.dashboard import suggest_charts
 from src.filters import apply_filters
-from src.charts import AGGREGATIONS, CHART_TYPES, build_chart
 from src.loader import DataLoadError, load_data
 from src.ui import apply_theme
 
