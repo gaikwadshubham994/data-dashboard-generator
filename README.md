@@ -4,8 +4,6 @@ Upload a CSV or Excel file and instantly get an interactive dashboard: auto-gene
 
 **Live demo:** _coming soon_
 
-![Dashboard](docs/screenshots/dashboard.png)
-
 ## Features
 
 - **🚀 Auto dashboard**: detects column types (numeric, date, categorical) and suggests up to 6 relevant charts automatically
@@ -14,12 +12,6 @@ Upload a CSV or Excel file and instantly get an interactive dashboard: auto-gene
 - **📊 Chart builder**: bar, line, scatter, histogram, box and pie charts with your choice of X, Y, aggregation and colour
 - **🔎 Sidebar filters**: numeric ranges, date ranges and category filters, plus a CSV download of the filtered data
 - **🛡️ Validation**: friendly errors for unsupported, empty or oversized files (50 MB limit)
-
-## Screenshots
-
-| Overview | Cleaning | Chart builder |
-|---|---|---|
-| ![Overview](docs/screenshots/overview.png) | ![Cleaning](docs/screenshots/cleaning.png) | ![Charts](docs/screenshots/charts.png) |
 
 ## Tech stack
 
@@ -55,4 +47,27 @@ Tests run automatically on every push via GitHub Actions.
 ```
 ├── app.py              # Streamlit UI (tabs, sidebar)
 ├── src/
-│   ├── loader.py
+│   ├── loader.py       # file loading + validation
+│   ├── analysis.py     # column types, KPIs, data quality
+│   ├── cleaning.py     # data cleaning functions
+│   ├── filters.py      # row filters
+│   ├── charts.py       # Plotly chart builder
+│   ├── dashboard.py    # auto-dashboard chart suggestions
+│   └── ui.py           # theme / CSS
+├── tests/              # pytest tests for every module
+├── scripts/            # demo data generator
+├── sample_data/        # demo CSV files
+└── .github/workflows/  # CI
+```
+
+Logic lives in `src/` and is tested independently of the UI; `app.py` only wires it together.
+
+## Roadmap
+
+- [ ] AI-generated insights using a local LLM (Ollama)
+- [ ] Date-aware trend charts (monthly / weekly grouping)
+- [ ] Export the full dashboard as a PDF / HTML report
+
+## Author
+
+**Shubham Gaikwad**: [LinkedIn](https://www.linkedin.com/in/shubhamg8805/) · [GitHub](https://github.com/gaikwadshubham994)
